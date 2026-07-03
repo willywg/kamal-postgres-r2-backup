@@ -1,0 +1,41 @@
+# Add this under `accessories:` in your app's config/deploy.yml, alongside
+# your existing `db` accessory. Adjust host/POSTGRES_HOST/S3_* for your setup.
+
+accessories:
+  # ... your existing `db:` accessory stays as-is ...
+
+  backup:
+    # Pin to your Postgres MAJOR version so pg_dump matches the server exactly.
+    # Published tags: 14, 15, 16, 17, 18.
+    # https://github.com/solectrus/postgres-s3-backup
+    image: ghcr.io/solectrus/postgres-s3-backup:17
+    host: YOUR_SERVER_IP
+    env:
+      clear:
+        SCHEDULE: "@daily"           # cron syntax also works: "0 3 * * *"
+        BACKUP_KEEP_DAYS: 30
+        POSTGRES_HOST: your-app-db   # same accessory name as your `db:` service
+        POSTGRES_PORT: 5432
+        POSTGRES_USER: postgres
+        # Only needed if your `db` accessory runs with
+        # POSTGRES_HOST_AUTH_METHOD: trust, which leaves the shared
+        # POSTGRES_PASSWORD secret intentionally empty. This image's startup
+        # script requires the var to be non-empty even though trust auth
+        # ignores its value. Remove this line (and add POSTGRES_PASSWORD to
+        # `secret:` below instead) if your DB actually enforces a password.
+        POSTGRES_PASSWORD: "unused-trust-auth"
+        S3_REGION: auto               # what Cloudflare recommends for R2
+        S3_BUCKET: myapp-db-backups
+        S3_PREFIX: myapp-api
+        S3_ENDPOINT: "https://<ACCOUNT_ID>.r2.cloudflarestorage.com"
+        S3_S3V4: "yes"                 # R2 requires SigV4; pin it explicitly
+      secret:
+        - POSTGRES_DATABASE   # note: DATABASE, not DB — this image's own naming
+        - S3_ACCESS_KEY_ID
+        - S3_SECRET_ACCESS_KEY
+        - PASSPHRASE          # GPG-encrypts the dump before upload
+
+# Convenience aliases:
+aliases:
+  backup-now: accessory exec backup "sh backup.sh"
+  backup-logs: accessory logs backup
