@@ -43,21 +43,37 @@ The dump is in `pg_dump --format=custom`, so use `pg_restore`. Match the
 `pg_restore` version to the dump's source Postgres major version (same
 reasoning as picking the image tag when backing up).
 
-**Into a fresh/empty database** (typical case: new server, disaster
-recovery):
+**Onto a fresh server** (typical case: new server, disaster recovery —
+the target database doesn't exist yet):
 
 ```bash
 pg_restore -h <new-postgres-host> -p 5432 -U postgres \
-  -d myapp --clean --if-exists --no-owner --create \
+  -d postgres --create --no-owner \
   myapp.dump
 ```
 
-- `--create` creates the database itself from the dump's stored name —
-  omit it and pre-create the DB yourself if you'd rather control the name.
-- `--clean --if-exists` drops existing objects first, safe to include even
-  against a database that's already empty.
+- With `--create`, the `-d` flag names the **maintenance database to
+  connect to first** (usually `postgres`) — NOT the target. `pg_restore`
+  then creates the target database using the name stored in the dump and
+  restores into it. Passing the target name to `-d` here fails, because
+  that database doesn't exist yet.
 - `--no-owner` avoids failing on role/owner mismatches if the restoring
   server has different role names than the original.
+
+**Into an existing (pre-created) database** — e.g. you want a different
+database name, or you're overwriting a scratch DB during a restore drill:
+
+```bash
+createdb -h <host> -U postgres myapp   # only if it doesn't exist yet
+
+pg_restore -h <host> -p 5432 -U postgres \
+  -d myapp --clean --if-exists --no-owner \
+  myapp.dump
+```
+
+- Here `-d` IS the target database (no `--create`).
+- `--clean --if-exists` drops existing objects first, safe to include even
+  against a database that's already empty.
 
 **Sanity-check before trusting it**: connect and check row counts on a
 couple of key tables against what you'd expect, don't just check that the
